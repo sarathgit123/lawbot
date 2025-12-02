@@ -11,12 +11,12 @@ app.use(bodyParser.json());
 const VERIFY_TOKEN = process.env.VERIFY_TOKEN;
 const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
 const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
-const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
 const SHEET_WEBHOOK_URL = process.env.SHEET_WEBHOOK_URL;
 
-// ==================================
+// ============================
 // VERIFY WEBHOOK (WhatsApp)
-// ==================================
+// ============================
 app.get("/webhook", (req, res) => {
   const mode = req.query["hub.mode"];
   const token = req.query["hub.verify_token"];
@@ -28,9 +28,9 @@ app.get("/webhook", (req, res) => {
   return res.sendStatus(403);
 });
 
-// ==================================
+// ============================
 // RECEIVE WHATSAPP MESSAGE
-// ==================================
+// ============================
 app.post("/webhook", async (req, res) => {
   try {
     const entry = req.body.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
@@ -41,19 +41,26 @@ app.post("/webhook", async (req, res) => {
 
     console.log("Incoming message:", userMsg);
 
-    // ==================================
-    // CALL GPT-4o-mini (FREE ENDPOINT)
-    // ==================================
+    // ============================
+    // CALL DEEPSEEK CHAT MODEL
+    // ============================
     const aiRes = await axios.post(
-      "https://api.openai.com/v1/chat/completions",
+      "https://api.deepseek.com/chat/completions",
       {
-        model: "gpt-4o-mini",
+        model: "deepseek-chat",
         messages: [
           {
             role: "system",
-            content:
-              `You are "Law Chamber Assistant" — a friendly legal intake chatbot for Indian law.
-Ask the user polite follow-up questions to understand their issue.`
+            content: `
+You are "Law Chamber Assistant" — a friendly, polite Indian legal intake chatbot.
+Rules:
+1. Greet warmly.
+2. Ask questions to understand the issue.
+3. Identify legal category (family, civil, criminal, property, labour, consumer).
+4. Keep message short and simple.
+5. Never give final legal opinion.
+6. Your job is intake + clarification only.
+`
           },
           { role: "user", content: userMsg }
         ]
@@ -61,17 +68,17 @@ Ask the user polite follow-up questions to understand their issue.`
       {
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${OPENAI_API_KEY}`,
+          Authorization: `Bearer ${DEEPSEEK_API_KEY}`,
         },
       }
     );
 
     const botReply =
-      aiRes.data.choices?.[0]?.message?.content ||
-      "Could you please explain your issue in a little more detail?";
+      aiRes.data?.choices?.[0]?.message?.content ||
+      "Could you please explain your issue a bit more?";
 
     // ============================
-    // SAVE TO GOOGLE SHEETS
+    // SAVE TO GOOGLE SHEET
     // ============================
     if (SHEET_WEBHOOK_URL) {
       await axios.post(SHEET_WEBHOOK_URL, {
@@ -102,10 +109,13 @@ Ask the user polite follow-up questions to understand their issue.`
 
     res.sendStatus(200);
   } catch (error) {
-    console.error("Error in Webhook:", error.response?.data || error);
+    console.error("Error in Webhook:", error.response?.data || error.message);
     res.sendStatus(500);
   }
 });
 
+// ============================
 // START SERVER
-app.listen(3000, () => console.log("LawBot running on port 3000"));
+// ============================
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log(`LawBot running on port ${PORT}`));
