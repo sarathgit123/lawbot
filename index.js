@@ -14,9 +14,9 @@ const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const SHEET_WEBHOOK_URL = process.env.SHEET_WEBHOOK_URL;
 
-// ============================
+// ==================================
 // VERIFY WEBHOOK (WhatsApp)
-// ============================
+// ==================================
 app.get("/webhook", (req, res) => {
   const mode = req.query["hub.mode"];
   const token = req.query["hub.verify_token"];
@@ -28,9 +28,9 @@ app.get("/webhook", (req, res) => {
   return res.sendStatus(403);
 });
 
-// ============================
+// ==================================
 // RECEIVE WHATSAPP MESSAGE
-// ============================
+// ==================================
 app.post("/webhook", async (req, res) => {
   try {
     const entry = req.body.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
@@ -41,26 +41,22 @@ app.post("/webhook", async (req, res) => {
 
     console.log("Incoming message:", userMsg);
 
-    // ============================
-    // CALL OPENAI GPT-4o-mini
-    // ============================
+    // ==================================
+    // CALL GPT-4o-mini (FREE ENDPOINT)
+    // ==================================
     const aiRes = await axios.post(
-      "https://api.openai.com/v1/responses",
+      "https://api.openai.com/v1/chat/completions",
       {
         model: "gpt-4o-mini",
-        input: `
-You are "Law Chamber Assistant" — a friendly, polite legal intake chatbot for Indian law.
-
-Your job:
-1. Greet the user warmly.
-2. Understand the issue.
-3. Ask follow-up questions to narrow down the problem.
-4. Identify category (family, civil, criminal, property, labour, consumer).
-5. Detect urgency & emotional tone.
-6. Keep reply short & polite.
-
-Now respond to the user's message: "${userMsg}"
-        `
+        messages: [
+          {
+            role: "system",
+            content:
+              `You are "Law Chamber Assistant" — a friendly legal intake chatbot for Indian law.
+Ask the user polite follow-up questions to understand their issue.`
+          },
+          { role: "user", content: userMsg }
+        ]
       },
       {
         headers: {
@@ -71,12 +67,11 @@ Now respond to the user's message: "${userMsg}"
     );
 
     const botReply =
-      aiRes.data.output_text ||
-      aiRes.data.content ||
-      "Thank you for your message. Could you please explain your issue in detail?";
+      aiRes.data.choices?.[0]?.message?.content ||
+      "Could you please explain your issue in a little more detail?";
 
     // ============================
-    // SAVE TO GOOGLE SHEETS / AUTOMATION WEBHOOK
+    // SAVE TO GOOGLE SHEETS
     // ============================
     if (SHEET_WEBHOOK_URL) {
       await axios.post(SHEET_WEBHOOK_URL, {
@@ -112,7 +107,5 @@ Now respond to the user's message: "${userMsg}"
   }
 });
 
-// ============================
 // START SERVER
-// ============================
 app.listen(3000, () => console.log("LawBot running on port 3000"));
